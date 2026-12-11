@@ -1,0 +1,12 @@
+/* Reference-case photo album. Thumbnails share one frame so each row lines up. */
+.ref-cases h2{margin-top:0}
+.ref-cases-lead{margin-top:12px;max-width:40em;color:#c8d8e3;font-size:16px;line-height:2}
+.ref-cases-grid{list-style:none;margin:22px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 10px}
+.ref-cases-grid li,.ref-cases-grid figure{margin:0;min-width:0}
+.ref-cases-grid img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;object-position:center;border:1px solid #304b60;background:#071725;cursor:default;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
+.ref-cases-grid figcaption{margin-top:6px;font-size:11px;line-height:1.35;letter-spacing:.03em;color:#9db4c4}
+@media(min-width:700px){.ref-cases-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 12px}}
+@media(min-width:840px){.ref-cases-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:1024px){.ref-cases-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(min-width:1280px){.ref-cases-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:18px 12px}}
+@media(max-width:600px){.ref-cases-lead{font-size:14px}.ref-cases-grid{gap:12px 8px}.ref-cases-grid figcaption{font-size:10px;letter-spacing:.02em}}
