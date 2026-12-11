@@ -1,6 +1,8 @@
 """Integration checks use a temporary database and synthetic contact data only."""
+import gzip
 import http.client
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sqlite3
@@ -21,6 +23,12 @@ class PreviewTests(unittest.TestCase):
         (cls.public / 'video.mp4').write_bytes(b'0123456789')
         (cls.public / '404.html').write_text('<!doctype html><html><head><link rel="stylesheet" href="site.css"></head><body>CUSTOM 404</body></html>')
         (cls.public / 'site.css').write_text('body{color:white}')
+        (cls.public / 'bulk.css').write_text('/*' + ('x' * 3000) + '*/.a{background:url("dot.png")}')
+        (cls.public / 'dot.png').write_bytes(b'\x89PNG\r\n\x1a\n' + b'0123456789')
+        (cls.public / 'media').mkdir()
+        (cls.public / 'media' / 'clip.mp4').write_bytes(b'0123456789')
+        (cls.public / 'app.js').write_text('const src="media/clip.mp4";\n')
+        (cls.public / 'page.html').write_text('<link rel="stylesheet" href="bulk.css"><script src="app.js"></script><img src="dot.png">')
         (Path(cls.temp.name) / 'private.txt').write_text('PRIVATE_CONTENT')
         (cls.public / 'private-link.txt').symlink_to(Path(cls.temp.name) / 'private.txt')
         cls.store = RequestStore(Path(cls.temp.name) / 'requests.sqlite3')
@@ -113,15 +121,44 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(body, b'')
         self.assertEqual(headers['Content-Length'], '10')
         self.assertNotIn('Content-Range', headers)
-        self.assertEqual(headers['Cache-Control'], 'private, max-age=300')
+        self.assertEqual(headers['Cache-Control'], 'public, max-age=604800')
         status, headers, body = self.request('HEAD', '/api/status?check=1')
         self.assertEqual(status, 200)
         self.assertEqual(body, b'')
         self.assertEqual(headers['Cache-Control'], 'no-store')
-        self.assertEqual(self.request('GET', '/site.css')[1]['Cache-Control'], 'no-cache')
+        self.assertEqual(self.request('GET', '/site.css')[1]['Cache-Control'], 'public, max-age=604800')
         status, headers, body = self.request('GET', '/video.mp4?version=1', headers={'Range': 'bytes=2-5'})
         self.assertEqual((status, body), (206, b'2345'))
-        self.assertEqual(headers['Cache-Control'], 'private, max-age=300')
+        self.assertEqual(headers['Cache-Control'], 'public, max-age=604800')
+
+    def test_fingerprint_cache_gzip_and_private_api(self):
+        status, headers, body = self.request('GET', '/page.html')
+        self.assertEqual(status, 200)
+        self.assertEqual(headers['Cache-Control'], 'public, max-age=300')
+        html = body.decode()
+        css_href = re.search(r'href="(bulk\.[0-9a-f]{12}\.css)"', html).group(1)
+        js_src = re.search(r'src="(app\.[0-9a-f]{12}\.js)"', html).group(1)
+        img_src = re.search(r'src="(dot\.[0-9a-f]{12}\.png)"', html).group(1)
+        status, headers, css = self.request('GET', '/' + css_href)
+        self.assertEqual(status, 200)
+        self.assertEqual(headers['Cache-Control'], 'public, max-age=31536000, immutable')
+        self.assertIn(b'dot.', css)
+        self.assertNotIn(b'url("dot.png")', css)
+        status, headers, js = self.request('GET', '/' + js_src)
+        self.assertEqual(headers['Cache-Control'], 'public, max-age=31536000, immutable')
+        self.assertIn(b'media/clip.', js)
+        self.assertNotIn(b'media/clip.mp4"', js)
+        status, headers, img = self.request('GET', '/' + img_src)
+        self.assertEqual(status, 200)
+        self.assertTrue(img.startswith(b'\x89PNG'))
+        self.assertEqual(headers['Cache-Control'], 'public, max-age=31536000, immutable')
+        status, headers, packed = self.request('GET', '/bulk.css', headers={'Accept-Encoding': 'gzip'})
+        self.assertEqual(headers['Content-Encoding'], 'gzip')
+        self.assertIn('Accept-Encoding', headers['Vary'])
+        self.assertEqual(gzip.decompress(packed), css)
+        self.assertEqual(self.request('GET', '/dot.png')[1]['Cache-Control'], 'public, max-age=604800')
+        self.assertEqual(self.request('GET', '/api/status')[1]['Cache-Control'], 'no-store')
+        self.assertEqual(self.request('GET', '/api/leads')[1]['Cache-Control'], 'no-store')
 
     def test_invalid_ranges_and_private_paths(self):
         for value in ['bytes=-0', 'bytes=5-2', 'bytes=-', 'bytes=a-b', 'bytes=0-1,3-4', 'bytes=' + '9' * 5000 + '-']:
