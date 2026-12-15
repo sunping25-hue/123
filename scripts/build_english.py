@@ -75,7 +75,8 @@ for path in sources:
   a['href']=relative(source,posixpath.dirname(target));a['lang']='zh-Hant';a['hreflang']='zh-Hant';a['aria-label']='View this page in Traditional Chinese';a['data-locale-link']='zh-Hant';a.string='繁中'
  for meta in soup.select('meta[property="og:locale"]'):meta['content']='en_US'
  for alternate in soup.select('link[rel="alternate"][hreflang]'):alternate.decompose()
- for locale,dest in [('zh-Hant',source),('en',target),('x-default',source)]:soup.head.append(soup.new_tag('link',rel='alternate',hreflang=locale,href=relative(dest,posixpath.dirname(target))))
+ # x-default follows the English page. zh-Hant stays on the Chinese source.
+ for locale,dest in [('zh-Hant',source),('en',target),('x-default',target)]:soup.head.append(soup.new_tag('link',rel='alternate',hreflang=locale,href=relative(dest,posixpath.dirname(target))))
  memory=soup.new_tag('script',src=relative('locales/en.js',posixpath.dirname(target)));memory['defer']='';soup.head.insert(0,memory)
  outputs[ROOT/target]=str(soup)+'\n';manifest.append({'zh':source,'en':target})
 outputs[ROOT/'locales/en.js']='/* Generated from en.json by scripts/build_english.py. */\nwindow.SHINOX_EN='+json.dumps(DICT,ensure_ascii=False,separators=(',',':'))+';\n'
